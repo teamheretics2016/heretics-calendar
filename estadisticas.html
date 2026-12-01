@@ -93,6 +93,21 @@
     transition: all .15s ease;
   }
   .site-nav a:hover{ background: var(--gold-dim); color: var(--gold-bright); }
+  /* Modo editores: para los fans todo es de solo lectura */
+  .site-nav .admin-btn{ margin-left:6px; color: var(--text-dim); border-color: rgba(255,255,255,.15); }
+  body:not(.is-admin) .admin-on, body.is-admin .admin-off{ display:none; }
+  body.is-admin .site-nav .admin-btn{ color: var(--gold-bright); border-color: var(--gold-deep); background: var(--gold-dim); }
+  body:not(.is-admin) .tab-add-btn,
+  body:not(.is-admin) .btn-delete-game,
+  body:not(.is-admin) .draws-toggle,
+  body:not(.is-admin) .add-card,
+  body:not(.is-admin) #detailEditBtn,
+  body:not(.is-admin) #detailBecomeCoach,
+  body:not(.is-admin) .pv-photo-overlay,
+  body:not(.is-admin) #detailPhotoInput{ display:none !important; }
+  body:not(.is-admin) .pv-photo-bleed{ cursor:default; }
+  body:not(.is-admin) .note-input{ pointer-events:none; border-color:transparent; background:transparent; }
+  body:not(.is-admin) .update-note:has(.note-input:placeholder-shown){ display:none; }
 
   nav.tabs{
     display:flex;
@@ -1066,13 +1081,44 @@
 </style>
 </head>
 <body>
+<script>
+/* ── MODO EDITORES ──────────────────────────────────────────────────────
+   La web es pública para los fans en modo solo lectura. Para editar hay que
+   pulsar 🔒 y poner la contraseña de editores (la misma en el calendario y
+   en Estadísticas). Se recuerda en este navegador hasta pulsar "Salir".
+   Para cambiar la contraseña: calcula el SHA-256 de la nueva y pon aquí el
+   resultado (en index.html y en estadisticas.html). */
+(function(){
+  var HASH="ad42f48bd52bd8eebf6063483ac0b41b885d56891a78e14030278c748923d064", KEY="th_editor_v1";
+  function on(v){ document.body.classList.toggle("is-admin", !!v); window.dispatchEvent(new Event("th-admin-change")); }
+  window.__thIsAdmin=function(){ return document.body.classList.contains("is-admin"); };
+  async function sha(t){
+    var b=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0");}).join("");
+  }
+  try{ if(localStorage.getItem(KEY)===HASH) document.body.classList.add("is-admin"); }catch(e){}
+  window.__thToggleAdmin=async function(){
+    if(window.__thIsAdmin()){
+      if(!confirm("¿Salir del modo edición en este navegador?")) return;
+      try{ localStorage.removeItem(KEY); }catch(e){}
+      on(false); return;
+    }
+    var pw=prompt("Contraseña de editores:");
+    if(!pw) return;
+    if(await sha(pw.trim())===HASH){
+      try{ localStorage.setItem(KEY, HASH); }catch(e){}
+      on(true);
+    } else alert("Contraseña incorrecta.");
+  };
+})();
+</script>
 
 <header>
   <div class="brand">Team Heretics</div>
   <h1>Estadísticas de Jugadores</h1>
   <p class="subtitle">Datos en la nube · en tiempo real para todo el equipo</p>
   <p class="sync-note" id="syncNote">🔄 Conectando con la nube…</p>
-  <nav class="site-nav"><a href="index.html">📅 Ir al calendario</a></nav>
+  <nav class="site-nav"><a href="index.html">📅 Ir al calendario</a> <a href="#" class="admin-btn" onclick="__thToggleAdmin(); return false;" title="Acceso editores"><span class="admin-off">🔒 Editores</span><span class="admin-on">🔓 Editando · Salir</span></a></nav>
 </header>
 
 <nav class="tabs" id="tabs"></nav>
@@ -1960,8 +2006,10 @@
     noteInput.className = "note-input";
     noteInput.value = game.updateNote || "";
     noteInput.placeholder = "Escribe aquí hasta qué partido/fecha está actualizada esta sección…";
+    noteInput.readOnly = !window.__thIsAdmin();
+    window.addEventListener("th-admin-change", () => { noteInput.readOnly = !window.__thIsAdmin(); });
     noteInput.addEventListener("change", () => {
-      if (!dbApi) return;
+      if (!dbApi || !window.__thIsAdmin()) return;
       dbApi.doc(`games/${game.id}`).update({ updateNote: noteInput.value }).catch((err) => {
         console.error("no se pudo guardar la anotación", err);
       });
@@ -2055,6 +2103,7 @@
   const gameFormSaveBtn = document.getElementById("gameFormSave");
 
   function openGameForm(){
+    if (!window.__thIsAdmin()) return;
     gNewGameNameEl.value = "";
     gAllowDrawsEl.checked = false;
     gShowPositionsEl.checked = false;
@@ -2484,6 +2533,7 @@
   }
 
   function openPlayerForm(mode, gameId, player){
+    if (!window.__thIsAdmin()) return;
     formState.mode = mode;
     formState.gameId = gameId;
     formState.player = player;
@@ -3182,6 +3232,7 @@
     // accesible desde la cabecera de la ficha del Nivel 2.
     const photoInput = document.getElementById("detailPhotoInput");
     photoInput.addEventListener("change", (e) => {
+      if (!window.__thIsAdmin()) return;
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       if (!file.type.startsWith("image/")){

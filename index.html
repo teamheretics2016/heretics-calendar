@@ -26,6 +26,14 @@ body{background:var(--black);color:var(--text);font-family:'Barlow',sans-serif;m
 .yr-sel{margin-left:auto;display:flex;gap:3px;background:rgba(255,255,255,.05);border-radius:8px;padding:3px}
 .stats-link{margin-left:16px;display:flex;align-items:center;gap:6px;text-decoration:none;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;transition:all .15s ease}
 .stats-link:hover{color:#fff;border-color:var(--red)}
+/* Modo editores: los fans solo ven; editar requiere la contraseña */
+.admin-btn{background:none;cursor:pointer;font-family:inherit;margin-left:8px}
+body:not(.is-admin) .admin-on, body.is-admin .admin-off{display:none}
+body.is-admin .admin-btn{color:#fff;border-color:var(--red);background:rgba(239,68,68,.15)}
+body:not(.is-admin) .edit-hint{display:none}
+body:not(.is-admin) .result-badge.none{display:none}
+body:not(.is-admin) .result-badge, body:not(.is-admin) .score-pill{cursor:default}
+body:not(.is-admin) .result-badge:hover{transform:none;box-shadow:0 2px 8px rgba(0,0,0,.5)}
 @media(max-width:720px){.stats-link{margin-left:8px;padding:6px 10px;font-size:11px}}
 .yr-btn{background:none;border:none;color:var(--muted);font-family:'Barlow Condensed',sans-serif;font-weight:700;
   font-size:14px;letter-spacing:1px;padding:5px 13px;border-radius:6px;cursor:pointer;transition:all .17s}
@@ -373,6 +381,37 @@ main{padding:24px 22px;max-width:1440px;margin:0 auto}
 </style>
 </head>
 <body>
+<script>
+/* ── MODO EDITORES ──────────────────────────────────────────────────────
+   La web es pública para los fans en modo solo lectura. Para editar hay que
+   pulsar 🔒 y poner la contraseña de editores (la misma en el calendario y
+   en Estadísticas). Se recuerda en este navegador hasta pulsar "Salir".
+   Para cambiar la contraseña: calcula el SHA-256 de la nueva y pon aquí el
+   resultado (en index.html y en estadisticas.html). */
+(function(){
+  var HASH="ad42f48bd52bd8eebf6063483ac0b41b885d56891a78e14030278c748923d064", KEY="th_editor_v1";
+  function on(v){ document.body.classList.toggle("is-admin", !!v); window.dispatchEvent(new Event("th-admin-change")); }
+  window.__thIsAdmin=function(){ return document.body.classList.contains("is-admin"); };
+  async function sha(t){
+    var b=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0");}).join("");
+  }
+  try{ if(localStorage.getItem(KEY)===HASH) document.body.classList.add("is-admin"); }catch(e){}
+  window.__thToggleAdmin=async function(){
+    if(window.__thIsAdmin()){
+      if(!confirm("¿Salir del modo edición en este navegador?")) return;
+      try{ localStorage.removeItem(KEY); }catch(e){}
+      on(false); return;
+    }
+    var pw=prompt("Contraseña de editores:");
+    if(!pw) return;
+    if(await sha(pw.trim())===HASH){
+      try{ localStorage.setItem(KEY, HASH); }catch(e){}
+      on(true);
+    } else alert("Contraseña incorrecta.");
+  };
+})();
+</script>
 
 <header class="hdr">
   <a class="logo" href="#">
@@ -381,6 +420,7 @@ main{padding:24px 22px;max-width:1440px;margin:0 auto}
   </a>
   <div class="hdr-sub">Calendario Deportivo</div>
   <a class="stats-link" href="estadisticas.html">📊 Estadísticas</a>
+  <button type="button" class="stats-link admin-btn" onclick="__thToggleAdmin()" title="Acceso editores"><span class="admin-off">🔒</span><span class="admin-on">🔓 Editando · Salir</span></button>
   <div class="yr-sel" id="yrSel"></div>
 </header>
 
@@ -1469,6 +1509,7 @@ function makeCard(e){
 }
 
 function onResultClick(key, badgeEl){
+  if(!(window.__thIsAdmin&&window.__thIsAdmin())) return;
   openResultModal(key);
 }
 function onResultClickLegacyCycle(key, badgeEl){
