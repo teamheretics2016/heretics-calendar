@@ -58,7 +58,21 @@ SPORT_TO_PANDASCORE_GAME = {
     "R6": "r6-siege",
     "FIFA": "fifa",
     "EVA": "cs-go",
+    "ROCKET": "rl",
 }
+
+
+def normalize_sport(e):
+    """Igual que normalizeSport() en index.html: los partidos de Rocket
+    League (competición con "RLCS" o "Rocket League") cuentan como ROCKET
+    aunque el Excel los etiquete con otro juego."""
+    import re as _re
+    sp = str(e.get("sport") or "").upper()
+    if sp in ("ROCKET", "RL", "ROCKET_LEAGUE", "ROCKETLEAGUE", "ROCKET LEAGUE"):
+        return "ROCKET"
+    if _re.search(r"\brlcs\b|rocket\s*league", e.get("competition") or "", _re.I):
+        return "ROCKET"
+    return e.get("sport")
 
 # Mismo mapa de variantes que usa teamSVG() en index.html — se mantiene aquí
 # en paralelo para saber qué rivales YA están cubiertos y no hay que tocar.
@@ -200,7 +214,7 @@ def main():
     # Rivales únicos por deporte que SÍ tenemos forma de buscar en PandaScore.
     pending = {}
     for e in events:
-        sport = e.get("sport")
+        sport = normalize_sport(e)
         opponent = e.get("opponent")
         if not opponent or sport == "BIRTHDAY":
             continue
